@@ -1,0 +1,25 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# macOS (this repo lives on an exFAT volume that creates AppleDouble sidecars)
+._*
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local env / secrets
+.env
+.env.local
+
+# Generated / runtime output
+/uploads/
+/generated/
+/downloads/
+/logs/

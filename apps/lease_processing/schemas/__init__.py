@@ -1,0 +1,1 @@
+"""Pydantic schemas for the lease processing app (lease + ETL structures)."""

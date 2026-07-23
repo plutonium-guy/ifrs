@@ -1,0 +1,1 @@
+"""Domain configuration: IFRS16 business rules and ETL dropdown vocabularies."""

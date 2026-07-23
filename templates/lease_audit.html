@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IFRS16 Lease · Audit Log</title>
+  <link rel="stylesheet" href="/api/lease/static/lease_ui.css" />
+</head>
+<body>
+  <div id="tooltip"></div>
+  <div id="panelOverlay"></div>
+  <aside id="detailsPanel">
+    <div class="dp-head">
+      <h3 id="dpTitle">Field details</h3>
+      <button class="dp-close" id="dpClose" aria-label="Close">×</button>
+    </div>
+    <div class="dp-body" id="dpBody"></div>
+  </aside>
+
+  <header class="topbar">
+    <h1>🏢 IFRS16 Lease Extraction</h1>
+    <nav class="topnav">
+      <a href="/api/lease/console">Console</a>
+      <a href="/api/lease/audit" class="active">Audit Log</a>
+    </nav>
+    <span class="sub">Review previously executed extraction runs</span>
+  </header>
+
+  <div class="wrap">
+    <!-- Runs list -->
+    <div class="card">
+      <h2>Previous runs</h2>
+      <div class="toolbar">
+        <input type="search" id="searchBox" placeholder="Filter by filename, job id or party…" />
+        <button class="btn ghost" id="refreshBtn">↻ Refresh</button>
+        <span class="status"><span class="spinner" id="listSpinner"></span><span id="listStatus"></span></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Run time</th>
+              <th>File</th>
+              <th>Status</th>
+              <th>Parties</th>
+              <th>Elements</th>
+              <th>Job ID</th>
+            </tr>
+          </thead>
+          <tbody id="runsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Selected run details (same UI as Console) -->
+    <div id="results" class="hidden">
+      <div class="card">
+        <h2>Extraction details</h2>
+        <div class="summary">
+          <div>Status: <span class="badge" id="statusBadge">—</span></div>
+          <div>File: <b id="fileOut">—</b></div>
+          <div>Job ID: <b id="jobIdOut">—</b></div>
+          <div>Header fields filled: <b id="headerFilled">0</b></div>
+          <div>Payment elements: <b id="elementCount">0</b></div>
+        </div>
+        <div class="actions">
+          <a class="download hidden btn" id="downloadLink" href="#">⬇ Download ETL workbook</a>
+          <button class="btn" id="exportJsonBtn" disabled>⬇ Export JSON</button>
+        </div>
+        <div class="err hidden" id="errorBox"></div>
+      </div>
+
+      <div class="card">
+        <h2>Header fields</h2>
+        <p class="hint">Hover an underlined value for a quick summary, or click it for full provenance (page, source text, reason &amp; confidence).</p>
+        <div class="grid" id="headerGrid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Payment elements</h2>
+        <p class="hint">Each underlined value is clickable. Use the <b>🔎 Evidence</b> button to view provenance for every field in a row at once.</p>
+        <div style="overflow-x:auto">
+          <table id="elementsTable">
+            <thead><tr id="elementsHead"></tr></thead>
+            <tbody id="elementsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Options (renewal / termination / purchase)</h2>
+        <p class="hint">Each underlined value is clickable. Use the <b>🔎 Evidence</b> button to view provenance for every field in a row at once.</p>
+        <div style="overflow-x:auto">
+          <table id="optionsTable">
+            <thead><tr id="optionsHead"></tr></thead>
+            <tbody id="optionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Indexation clauses</h2>
+        <p class="hint">Each underlined value is clickable. Use the <b>🔎 Evidence</b> button to view provenance for every field in a row at once.</p>
+        <div style="overflow-x:auto">
+          <table id="indexTable">
+            <thead><tr id="indexHead"></tr></thead>
+            <tbody id="indexBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api/lease/static/lease_ui.js"></script>
+  <script>
+    let ALL_RUNS = [];
+    let LAST_RESULT = null;
+    let selectedJobId = null;
+
+    async function init() {
+      await loadSchema();
+      initPanels();
+      el("refreshBtn").addEventListener("click", loadRuns);
+      el("searchBox").addEventListener("input", renderRuns);
+      el("exportJsonBtn").addEventListener("click", () => { if (LAST_RESULT) downloadJson(LAST_RESULT); });
+      await loadRuns();
+    }
+
+    function setListBusy(on, msg) {
+      el("listSpinner").classList.toggle("on", on);
+      el("listStatus").textContent = msg || "";
+    }
+
+    async function loadRuns() {
+      setListBusy(true, "Loading runs…");
+      try {
+        const res = await fetch(`${API}/jobs`);
+        if (!res.ok) throw new Error("Failed to load runs");
+        ALL_RUNS = await res.json();
+        renderRuns();
+        setListBusy(false, `${ALL_RUNS.length} run(s)`);
+      } catch (err) {
+        setListBusy(false, "");
+        alert(err.message || String(err));
+      }
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      return isNaN(d) ? iso : d.toLocaleString();
+    }
+
+    function renderRuns() {
+      const q = (el("searchBox").value || "").toLowerCase().trim();
+      const body = el("runsBody");
+      const rows = ALL_RUNS.filter((r) => {
+        if (!q) return true;
+        return [r.filename, r.job_id, r.contracting_party, r.lease_provider, r.contract_description]
+          .filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+      });
+      body.innerHTML = "";
+      if (rows.length === 0) {
+        body.innerHTML = `<tr class="empty-row"><td colspan="6">No runs found</td></tr>`;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.className = "run-row" + (r.job_id === selectedJobId ? " selected" : "");
+        tr.dataset.job = r.job_id;
+        const parties = [r.contracting_party, r.lease_provider].filter(Boolean).join(" ↔ ") || "—";
+        const statusCls = ["completed", "failed", "processing", "uploaded"].includes(r.status) ? r.status : "uploaded";
+        tr.innerHTML = `
+          <td><span class="muted">${fmtDate(r.created_at)}</span></td>
+          <td><span class="fname">${escapeHtml(r.filename || "—")}</span></td>
+          <td><span class="badge ${statusCls}">${escapeHtml(r.status)}</span></td>
+          <td>${escapeHtml(parties)}</td>
+          <td>${r.element_count ?? 0}</td>
+          <td><span class="muted" style="font-family:monospace">${escapeHtml((r.job_id || "").slice(0, 8))}</span></td>`;
+        tr.addEventListener("click", () => selectRun(r));
+        body.appendChild(tr);
+      }
+    }
+
+    async function selectRun(run) {
+      selectedJobId = run.job_id;
+      renderRuns();
+      el("errorBox").classList.add("hidden");
+      if (!run.has_result) {
+        el("results").classList.add("hidden");
+        alert(`This run has no stored result (status: ${run.status}).`);
+        return;
+      }
+      setListBusy(true, "Loading result…");
+      try {
+        const res = await fetch(`${API}/result/${run.job_id}`);
+        if (!res.ok) throw new Error((await safeJson(res)).detail || "Failed to load result");
+        const data = await res.json();
+        showResults(data, run.filename);
+        el("results").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        alert(err.message || String(err));
+      } finally {
+        setListBusy(false, `${ALL_RUNS.length} run(s)`);
+      }
+    }
+
+    async function safeJson(res) { try { return await res.json(); } catch { return {}; } }
+
+    function showResults(data, filename) {
+      el("results").classList.remove("hidden");
+      LAST_RESULT = data;
+      const badge = el("statusBadge");
+      badge.textContent = data.status;
+      badge.className = "badge " + (data.status === "completed" ? "completed" : "failed");
+      el("fileOut").textContent = filename || "—";
+      el("jobIdOut").textContent = data.job_id;
+      el("elementCount").textContent = (data.elements || []).length;
+
+      renderExtraction(data);
+
+      const dl = el("downloadLink");
+      if (data.workbook && data.workbook.generated_file_path) {
+        dl.href = `${API}/download/${data.job_id}`;
+        dl.classList.remove("hidden");
+      } else {
+        dl.classList.add("hidden");
+      }
+      el("exportJsonBtn").disabled = false;
+
+      if (data.error) {
+        const box = el("errorBox");
+        box.textContent = "⚠ " + data.error;
+        box.classList.remove("hidden");
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

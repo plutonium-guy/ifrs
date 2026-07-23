@@ -1,0 +1,41 @@
+[workspace]
+authors = ["amiya <amiya19mandal@gmail.com>"]
+channels = ["conda-forge"]
+name = "ifrs"
+platforms = ["osx-arm64"]
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+python = ">=3.14.6,<3.15"
+
+# Runtime dependencies actually imported by the code (previously undeclared,
+# which is why every third-party import reported "could not be resolved").
+# Run `pixi install` to make them resolvable. NOTE: some of these may not yet
+# publish wheels for Python 3.14 — loosen the `python` pin above if install
+# fails.
+[pypi-dependencies]
+fastapi = "*"
+uvicorn = "*"
+pydantic = { version = "*", extras = ["email"] }
+sqlalchemy = ">=2.0"
+databricks-sqlalchemy = "*"
+alembic = "*"
+beartype = "*"
+loguru = "*"
+httpx = "*"
+requests = "*"
+python-dotenv = "*"
+openpyxl = "*"
+tiktoken = "*"
+langchain-core = "*"
+langchain-openai = "*"
+langgraph = "*"
+azure-identity = "*"
+azure-storage-blob = "*"
+azure-keyvault-secrets = "*"
+azure-ai-translation-text = "*"
+
+[dependencies.pytest]
+version = "*"
